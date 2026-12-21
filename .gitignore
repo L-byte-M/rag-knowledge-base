@@ -14,6 +14,10 @@ venv/
 backend/chroma_db/
 chroma_db/
 
+# 审计日志（运行期产生，只在本机留存）
+backend/data/audit/
+data/audit/
+
 # 评测产物
 eval_report*.json
 report*.json

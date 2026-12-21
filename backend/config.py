@@ -63,7 +63,9 @@ class Settings:
     # ---- 切分与检索 ----
     chunk_size: int = 700
     chunk_overlap: int = 100
-    top_k: int = 4
+    # 召回块数：语料从 8 篇扩到 12 篇后，新增的金额类文档把定价表挤出了 top-4
+    # （答案命中 137/139），实测 top_k=5 时混合检索 hit@5 回到 103/103，故默认 5
+    top_k: int = 5
     # 距离阈值兜底：默认 2.0 相当于关闭。评测证明这套语料上它没有区分力——
     # 不可答问题的最近距离（0.883）比可答问题（1.26）还小，设成 1.2 会误拒正常问题。
     # 需要"完全不调模型"的严格模式时再手动调低，并接受误拒。
@@ -73,6 +75,10 @@ class Settings:
     rrf_k: int = 60
     # 候选池倍率：向量与 BM25 各取 k×factor 再融合，实测 3 会漏掉部分表格块，5 更稳
     candidate_factor: int = 5
+    # 越权判定余量：当"无权查看的块"比"可见的块"明显更相关时才判定为权限拦截，
+    # 0.15 来自实测——真越权的距离差为 0.19 / 0.26 / 0.49 / 0.58，正常提问只有 0.02 以内甚至为负，
+    # 也就是说合法问题差一层皮，越权问题差一大截，这个余量能干净切开
+    permission_margin: float = 0.15
 
     # ---- 会话记忆 ----
     memory_max_turns: int = 6
@@ -83,6 +89,8 @@ class Settings:
     # ---- 路径 ----
     docs_dir: Path = field(default_factory=lambda: BASE_DIR / "data" / "docs")
     persist_dir: Path = field(default_factory=lambda: BASE_DIR / "chroma_db")
+    # 审计表：只存访问元数据（谁/问了什么/命中哪些文档/为何被拒），不存正文
+    audit_log_path: Path = field(default_factory=lambda: BASE_DIR / "data" / "audit" / "audit.jsonl")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -97,20 +105,24 @@ class Settings:
             embedding_device=_env_str("EMBEDDING_DEVICE", "cpu"),
             chunk_size=_env_int("CHUNK_SIZE", 700),
             chunk_overlap=_env_int("CHUNK_OVERLAP", 100),
-            top_k=_env_int("TOP_K", 4),
+            top_k=_env_int("TOP_K", 5),
             max_distance=_env_float("MAX_DISTANCE", 2.0),
             retrieval_mode=_env_str("RETRIEVAL_MODE", "hybrid"),
             rrf_k=_env_int("RRF_K", 60),
             candidate_factor=_env_int("CANDIDATE_FACTOR", 5),
+            permission_margin=_env_float("PERMISSION_MARGIN", 0.15),
             memory_max_turns=_env_int("MEMORY_MAX_TURNS", 6),
             memory_ttl_minutes=_env_int("MEMORY_TTL_MINUTES", 60),
             history_char_budget=_env_int("HISTORY_CHAR_BUDGET", 1200),
         )
+        overrides: dict[str, object] = {}
         persist = _env_str("CHROMA_DIR")
         if persist:
-            return cls(**{**settings.__dict__, "persist_dir": Path(persist)})
-        return settings
-
+            overrides["persist_dir"] = Path(persist)
+        audit_path = _env_str("AUDIT_LOG_PATH")
+        if audit_path:
+            overrides["audit_log_path"] = Path(audit_path)
+        return cls(**{**settings.__dict__, **overrides}) if overrides else settings
     def require_llm(self) -> None:
         """需要调用大模型的入口统一校验，缺失时给出可操作的报错。"""
         if not self.llm_api_key:

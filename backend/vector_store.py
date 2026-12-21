@@ -51,9 +51,33 @@ class VectorStore:
         )
 
     # ---------------- 检索 ----------------
-    def search(self, query: str, k: int = 4, department: str | None = None) -> list[tuple[Document, float]]:
-        """返回 [(文档, 距离), ...]，距离越小越相关（BGE 向量已归一化，L2 距离 ∈ [0, 2]）。"""
-        where = {"department": department} if department else None
+    def search(
+        self,
+        query: str,
+        k: int = 4,
+        department: str | None = None,
+        allowed_sources: set[str] | None = None,
+    ) -> list[tuple[Document, float]]:
+        """返回 [(文档, 距离), ...]，距离越小越相关（BGE 向量已归一化，L2 距离 ∈ [0, 2]）。
+
+        ``allowed_sources`` 是权限层算出的可见文档白名单，直接下推成 Chroma 的
+        ``source_file $in`` 过滤条件——越权文档在 HNSW 检索阶段就不参与打分，
+        不是"检出来再扔掉"，避免越权内容进入候选池后被模型复述。
+        ``None`` 表示不过滤（仅系统身份），空集合表示一份都不可见。
+        """
+        conditions: list[dict[str, object]] = []
+        if department:
+            conditions.append({"department": department})
+        if allowed_sources is not None:
+            if not allowed_sources:
+                return []
+            conditions.append({"source_file": {"$in": sorted(allowed_sources)}})
+        if not conditions:
+            where: dict[str, object] | None = None
+        elif len(conditions) == 1:
+            where = conditions[0]
+        else:
+            where = {"$and": conditions}
         return self._db.similarity_search_with_score(query, k=k, filter=where)
 
     def all_documents(self) -> list[Document]:
@@ -64,12 +88,20 @@ class VectorStore:
         return [Document(page_content=text, metadata=meta or {}) for text, meta in zip(texts, metas)]
 
     def list_sources(self) -> list[dict[str, object]]:
-        """列出已索引文件及其块数，供前端展示知识库状态。"""
+        """列出已索引文件及其块数、密级与可读范围，供前端展示知识库状态。"""
         data = self._db.get(include=["metadatas"])
         counter: dict[str, dict[str, object]] = {}
         for meta in data.get("metadatas") or []:
             name = str(meta.get("source_file", "unknown"))
-            entry = counter.setdefault(name, {"source_file": name, "department": meta.get("department", "通用"), "chunks": 0})
+            entry = counter.setdefault(
+                name,
+                {
+                    "source_file": name,
+                    "department": meta.get("department", "通用"),
+                    "classification": meta.get("classification", "internal"),
+                    "chunks": 0,
+                },
+            )
             entry["chunks"] = int(entry["chunks"]) + 1
         return sorted(counter.values(), key=lambda x: str(x["source_file"]))
 

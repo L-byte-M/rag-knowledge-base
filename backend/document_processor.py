@@ -15,7 +15,8 @@ from typing import Iterable
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-# YAML 风格前置元数据，仅用于声明部门（多部门隔离检索用）
+# YAML 风格前置元数据：department 声明归口部门，classification 声明密级，
+# allowed_departments / allowed_roles / allowed_groups 声明可读范围（留空 = 受密级约束的全员可读）
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.S)
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _TABLE_ROW_RE = re.compile(r"^\s*\|.*\|\s*$")
@@ -150,6 +151,12 @@ def split_file(path: Path, chunk_size: int = 700, chunk_overlap: int = 100) -> l
                     metadata={
                         "source_file": path.name,
                         "department": meta["department"],
+                        # 密级与 ACL 跟着块一起入库：权限判定的唯一数据源是文档自身声明的策略，
+                        # 不依赖任何外部配置表，新增文档时不会出现"文档有、权限表没登记"的漏网
+                        "classification": meta.get("classification", "internal"),
+                        "allowed_departments": meta.get("allowed_departments", ""),
+                        "allowed_roles": meta.get("allowed_roles", ""),
+                        "allowed_groups": meta.get("allowed_groups", ""),
                         "section": section_path or doc_title,
                         "chunk_id": len(chunks),
                         "char_len": len(content),

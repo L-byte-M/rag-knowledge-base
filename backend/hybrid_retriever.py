@@ -58,12 +58,24 @@ class BM25Index:
         total = len(chunks)
         self.idf = {term: math.log(1 + (total - freq + 0.5) / (freq + 0.5)) for term, freq in df.items()}
 
-    def search(self, query: str, k: int = 12, department: str | None = None) -> list[tuple[int, float]]:
-        """返回 [(块下标, BM25 分数)]，已按分数降序。"""
+    def search(
+        self,
+        query: str,
+        k: int = 12,
+        department: str | None = None,
+        allowed_sources: set[str] | None = None,
+    ) -> list[tuple[int, float]]:
+        """返回 [(块下标, BM25 分数)]，已按分数降序。
+
+        ``allowed_sources`` 必须与向量侧用同一份白名单：只过滤向量库而漏掉 BM25，
+        等于给越权文档留了一条"关键词命中"的后门。
+        """
         terms = set(tokenize(query))
         scored: list[tuple[int, float]] = []
         for idx, tf in enumerate(self._tf):
             if department and self.chunks[idx].metadata.get("department") != department:
+                continue
+            if allowed_sources is not None and self.chunks[idx].metadata.get("source_file") not in allowed_sources:
                 continue
             score = 0.0
             length = self._len[idx] or 1
@@ -103,12 +115,18 @@ class HybridRetriever:
         """上传/删除文档后重建 BM25 索引（向量库侧由 VectorStore 负责）。"""
         self._set_chunks(self.store.all_documents())
 
-    def search(self, query: str, k: int = 4, department: str | None = None) -> list[tuple[Document, float]]:
-        vector_hits = self.store.search(query, k=k * self.candidate_factor, department=department)
+    def search(
+        self,
+        query: str,
+        k: int = 4,
+        department: str | None = None,
+        allowed_sources: set[str] | None = None,
+    ) -> list[tuple[Document, float]]:
+        vector_hits = self.store.search(query, k=k * self.candidate_factor, department=department, allowed_sources=allowed_sources)
         if self.mode != "hybrid" or not self.bm25:
             return vector_hits[:k]
 
-        bm_hits = self.bm25.search(query, k=k * self.candidate_factor, department=department)
+        bm_hits = self.bm25.search(query, k=k * self.candidate_factor, department=department, allowed_sources=allowed_sources)
         if not bm_hits:
             return vector_hits[:k]
 
