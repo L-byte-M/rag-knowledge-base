@@ -1,0 +1,107 @@
+{"id":1,"type":"single","question":"公司每天最晚几点打卡上班不算迟到？","expect_source":"员工手册.md","must_contain":["10:30"]}
+{"id":2,"type":"single","question":"核心协作时段是几点到几点？","expect_source":"员工手册.md","must_contain":["10:30","17:00"]}
+{"id":3,"type":"single","question":"每月迟到几次以内不扣减？","expect_source":"员工手册.md","must_contain":["3"]}
+{"id":4,"type":"single","question":"旷工累计多少天会被视为严重违反公司制度？","expect_source":"员工手册.md","must_contain":["3"]}
+{"id":5,"type":"single","question":"入职满一年有几天年假？","expect_source":"员工手册.md","must_contain":["5"]}
+{"id":6,"type":"single","question":"年假最多可以休到多少天？","expect_source":"员工手册.md","must_contain":["15"]}
+{"id":7,"type":"single","question":"当年没休完的年假最晚要用到什么时候？","expect_source":"员工手册.md","must_contain":["3月31日"]}
+{"id":8,"type":"single","question":"连续休年假超过 5 天需要谁审批？","expect_source":"员工手册.md","must_contain":["部门总监"]}
+{"id":9,"type":"single","question":"病假超过三天需要提供什么材料？","expect_source":"员工手册.md","must_contain":["二级","证明"]}
+{"id":10,"type":"single","question":"病假期间工资按什么比例发放？","expect_source":"员工手册.md","must_contain":["80%"]}
+{"id":11,"type":"single","question":"事假全年最多可以请多少天？","expect_source":"员工手册.md","must_contain":["15"]}
+{"id":12,"type":"single","question":"产假有多少天？","expect_source":"员工手册.md","must_contain":["158"]}
+{"id":13,"type":"single","question":"陪产假有几天？","expect_source":"员工手册.md","must_contain":["15"]}
+{"id":14,"type":"single","question":"工作日加班按什么比例折算调休？","expect_source":"员工手册.md","must_contain":["1:1"]}
+{"id":15,"type":"single","question":"调休的有效期是多久？","expect_source":"员工手册.md","must_contain":["6个月"]}
+{"id":16,"type":"single","question":"每月加班时长上限是多少？","expect_source":"员工手册.md","must_contain":["36"]}
+{"id":17,"type":"single","question":"会议室预订后多久没有签到会被自动释放？","expect_source":"员工手册.md","must_contain":["15分钟"]}
+{"id":18,"type":"single","question":"出差坐高铁的标准是什么？","expect_source":"差旅与报销制度.md","must_contain":["二等座"]}
+{"id":19,"type":"single","question":"单程飞行超过 4 小时可以坐公务舱吗？需要谁审批？","expect_source":"差旅与报销制度.md","must_contain":["分管副总"]}
+{"id":20,"type":"single","question":"出差期间市内交通每天最多报销多少钱？","expect_source":"差旅与报销制度.md","must_contain":["80"]}
+{"id":21,"type":"single","question":"自驾出差每公里补贴多少？","expect_source":"差旅与报销制度.md","must_contain":["1.2"]}
+{"id":22,"type":"single","question":"去上海出差住宿标准是多少？","expect_source":"差旅与报销制度.md","must_contain":["600"]}
+{"id":23,"type":"single","question":"去成都出差一晚住宿能报多少？","expect_source":"差旅与报销制度.md","must_contain":["450"]}
+{"id":24,"type":"single","question":"出差餐补一天多少？出发当天怎么算？","expect_source":"差旅与报销制度.md","must_contain":["100","50"]}
+{"id":25,"type":"single","question":"报销单最晚要在费用发生后多久内提交？","expect_source":"差旅与报销制度.md","must_contain":["30"]}
+{"id":26,"type":"single","question":"每月几号是当月报销截止日？","expect_source":"差旅与报销制度.md","must_contain":["25"]}
+{"id":27,"type":"single","question":"单笔 8000 元的报销需要谁审批？","expect_source":"差旅与报销制度.md","must_contain":["部门总监"]}
+{"id":28,"type":"single","question":"单笔 12000 元的报销需要谁审批？","expect_source":"差旅与报销制度.md","must_contain":["财务总监","分管副总"]}
+{"id":29,"type":"single","question":"报销审批通过后什么时候打款？","expect_source":"差旅与报销制度.md","must_contain":["15"]}
+{"id":30,"type":"single","question":"同一个城市因公外出 3 公里以内可以报销网约车吗？","expect_source":"差旅与报销制度.md","must_contain":["步行","公共交通"]}
+{"id":31,"type":"single","question":"业务系统口令最长多久必须更换一次？","expect_source":"信息安全与账号管理规范.md","must_contain":["90"]}
+{"id":32,"type":"single","question":"口令长度至少多少位？","expect_source":"信息安全与账号管理规范.md","must_contain":["12"]}
+{"id":33,"type":"single","question":"新口令不能与最近几次使用过的重复？","expect_source":"信息安全与账号管理规范.md","must_contain":["5"]}
+{"id":34,"type":"single","question":"口令连续输错几次会锁定账号？","expect_source":"信息安全与账号管理规范.md","must_contain":["5"]}
+{"id":35,"type":"single","question":"口令输错导致的账号锁定会持续多久？","expect_source":"信息安全与账号管理规范.md","must_contain":["30分钟"]}
+{"id":36,"type":"single","question":"公司电脑闲置多久会自动锁屏？","expect_source":"信息安全与账号管理规范.md","must_contain":["5分钟"]}
+{"id":37,"type":"single","question":"机密级数据外发需要经过谁的审批？","expect_source":"信息安全与账号管理规范.md","must_contain":["信息安全部","部门总监"]}
+{"id":38,"type":"single","question":"绝密级数据可以对外发送吗？","expect_source":"信息安全与账号管理规范.md","must_contain":["禁止"]}
+{"id":39,"type":"single","question":"企业网盘外链的有效期最长是多久？","expect_source":"信息安全与账号管理规范.md","must_contain":["7天"]}
+{"id":40,"type":"single","question":"发现钓鱼邮件或账号异常要在多长时间内上报？","expect_source":"信息安全与账号管理规范.md","must_contain":["30分钟"]}
+{"id":41,"type":"single","question":"员工离职后账号多久被禁用、多久被删除？","expect_source":"信息安全与账号管理规范.md","must_contain":["24小时","30天"]}
+{"id":42,"type":"single","question":"VPN 账号申请提交后多久能开通？","expect_source":"IT服务台服务目录.md","must_contain":["1个工作日"]}
+{"id":43,"type":"single","question":"邮箱默认容量是多少，最大能扩到多少？","expect_source":"IT服务台服务目录.md","must_contain":["50GB","100GB"]}
+{"id":44,"type":"single","question":"P1 严重故障的响应与恢复时限分别是多少？","expect_source":"IT服务台服务目录.md","must_contain":["15分钟","4小时"]}
+{"id":45,"type":"single","question":"P2 高优先级工单多久内首次响应？","expect_source":"IT服务台服务目录.md","must_contain":["1小时"]}
+{"id":46,"type":"single","question":"P4 申请类工单的交付时限是多少？","expect_source":"IT服务台服务目录.md","must_contain":["5个工作日"]}
+{"id":47,"type":"single","question":"P1 故障恢复后还需要做什么？","expect_source":"IT服务台服务目录.md","must_contain":["故障报告","24小时"]}
+{"id":48,"type":"single","question":"通过 IT 服务台申领设备，最长多久能交付？","expect_source":"IT服务台服务目录.md","must_contain":["3个工作日"]}
+{"id":49,"type":"single","question":"忘记口令找 IT 重置需要多久？","expect_source":"IT服务台服务目录.md","must_contain":["30分钟"]}
+{"id":50,"type":"single","question":"多少钱以内的耗材可以直接在服务台申领？","expect_source":"IT服务台服务目录.md","must_contain":["500"]}
+{"id":51,"type":"single","question":"笔记本固定资产的使用周期是几年？","expect_source":"IT服务台服务目录.md","must_contain":["4年"]}
+{"id":52,"type":"single","question":"专业版每个人每月多少钱？","expect_source":"产品说明与售后政策.md","must_contain":["68"]}
+{"id":53,"type":"single","question":"旗舰版单个文件上传上限是多少？","expect_source":"产品说明与售后政策.md","must_contain":["10GB"]}
+{"id":54,"type":"single","question":"基础版最多支持多少人使用？","expect_source":"产品说明与售后政策.md","must_contain":["5"]}
+{"id":55,"type":"single","question":"年付有折扣吗？打几折？","expect_source":"产品说明与售后政策.md","must_contain":["9折"]}
+{"id":56,"type":"single","question":"免费试用可以试用多少天？","expect_source":"产品说明与售后政策.md","must_contain":["14"]}
+{"id":57,"type":"single","question":"年付订单支付后多久内可以申请退款？","expect_source":"产品说明与售后政策.md","must_contain":["30"]}
+{"id":58,"type":"single","question":"退订后客户数据还能保留多久？","expect_source":"产品说明与售后政策.md","must_contain":["90天"]}
+{"id":59,"type":"single","question":"全量数据导出多久能拿到下载链接，链接有效期多久？","expect_source":"产品说明与售后政策.md","must_contain":["3个工作日","7天"]}
+{"id":60,"type":"single","question":"客户免费试用结束后转为付费，试用期间产生的数据保留多久？","expect_source":"产品说明与售后政策.md","must_contain":["180"]}
+{"id":61,"type":"single","question":"普通岗位的试用期是几个月？","expect_source":"新员工入职指引.md","must_contain":["3个月"]}
+{"id":62,"type":"single","question":"试用期工资是转正后的多少？","expect_source":"新员工入职指引.md","must_contain":["90%"]}
+{"id":63,"type":"single","question":"导师要在入职多久内指定？带教奖金多少？","expect_source":"新员工入职指引.md","must_contain":["2周","2000"]}
+{"id":64,"type":"single","question":"转正答辩评分低于多少需要延长试用期？","expect_source":"新员工入职指引.md","must_contain":["70"]}
+{"id":65,"type":"single","question":"新员工必修课要在入职多久内完成？一共几门？","expect_source":"新员工入职指引.md","must_contain":["30天","12"]}
+{"id":66,"type":"single","question":"绩效等级 S 的绩效系数是多少？","expect_source":"绩效与晋升管理办法.md","must_contain":["1.5"]}
+{"id":67,"type":"single","question":"连续两个周期绩效评为 C 会进入什么流程、持续多久？","expect_source":"绩效与晋升管理办法.md","must_contain":["PIP","60天"]}
+{"id":68,"type":"single","question":"晋升窗口是每年哪两个月？","expect_source":"绩效与晋升管理办法.md","must_contain":["4月","10月"]}
+{"id":69,"type":"single","question":"申请晋升需要在当前职级任职满多久？","expect_source":"绩效与晋升管理办法.md","must_contain":["12个月"]}
+{"id":70,"type":"single","question":"晋升到 P7 需要谁参与评审？","expect_source":"绩效与晋升管理办法.md","must_contain":["分管副总"]}
+{"id":71,"type":"single","question":"绩效为 S 的员工调薪幅度原则上不低于多少？","expect_source":"绩效与晋升管理办法.md","must_contain":["15%"]}
+{"id":72,"type":"single","question":"对绩效结果有异议要在几个工作日内申诉？","expect_source":"绩效与晋升管理办法.md","must_contain":["5个工作日"]}
+{"id":73,"type":"single","question":"单笔 3 万元的采购需要谁审批，要几家比价？","expect_source":"采购与合同审批流程.md","must_contain":["部门总监","3家"]}
+{"id":74,"type":"single","question":"采购委员会每月几号开会评审？","expect_source":"采购与合同审批流程.md","must_contain":["10日","25日"]}
+{"id":75,"type":"single","question":"单笔 60 万元的采购需要走什么流程？","expect_source":"采购与合同审批流程.md","must_contain":["总经理","招标"]}
+{"id":76,"type":"single","question":"非标合同走法务审核需要多久？","expect_source":"采购与合同审批流程.md","must_contain":["2个工作日"]}
+{"id":77,"type":"single","question":"合同用印一般几个工作日内完成？","expect_source":"采购与合同审批流程.md","must_contain":["3个工作日"]}
+{"id":78,"type":"single","question":"采购预付款比例最高不能超过多少？","expect_source":"采购与合同审批流程.md","must_contain":["30%"]}
+{"id":79,"type":"single","question":"质保金一般是合同金额的多少？","expect_source":"采购与合同审批流程.md","must_contain":["5%"]}
+{"id":80,"type":"single","question":"合同原件需要保存多少年？","expect_source":"采购与合同审批流程.md","must_contain":["10年"]}
+{"id":81,"type":"refusal","question":"公司今年的营收目标是多少？","expect_source":null,"must_contain":["未找到相关内容"],"answerable":false}
+{"id":82,"type":"refusal","question":"公司的股票代码是什么？","expect_source":null,"must_contain":["未找到相关内容"],"answerable":false}
+{"id":83,"type":"refusal","question":"员工食堂几点开饭，餐费怎么算？","expect_source":null,"must_contain":["未找到相关内容"],"answerable":false}
+{"id":84,"type":"refusal","question":"办公室停车位需要怎么申请？","expect_source":null,"must_contain":["未找到相关内容"],"answerable":false}
+{"id":85,"type":"multi","turns":[{"question":"专业版的单文件上传上限是多少？","expect_source":"产品说明与售后政策.md","must_contain":["2GB"]},{"question":"那旗舰版呢？","expect_source":"产品说明与售后政策.md","must_contain":["10GB"]}]}
+{"id":86,"type":"multi","turns":[{"question":"去上海出差住宿标准是多少？","expect_source":"差旅与报销制度.md","must_contain":["600"]},{"question":"那成都呢？","expect_source":"差旅与报销制度.md","must_contain":["450"]},{"question":"其他城市呢？","expect_source":"差旅与报销制度.md","must_contain":["350"]}]}
+{"id":87,"type":"multi","turns":[{"question":"入职满一年有几天年假？","expect_source":"员工手册.md","must_contain":["5"]},{"question":"最多能攒到多少天？","expect_source":"员工手册.md","must_contain":["15"]},{"question":"没休完的什么时候作废？","expect_source":"员工手册.md","must_contain":["3月31日"]}]}
+{"id":88,"type":"multi","turns":[{"question":"P1 严重故障多久能恢复？","expect_source":"IT服务台服务目录.md","must_contain":["4小时"]},{"question":"P2 呢？","expect_source":"IT服务台服务目录.md","must_contain":["1个工作日"]}]}
+{"id":89,"type":"multi","turns":[{"question":"年付订单支付后多久内可以退款？","expect_source":"产品说明与售后政策.md","must_contain":["30"]},{"question":"月付能退吗？","expect_source":"产品说明与售后政策.md","must_contain":["不支持"]}]}
+{"id":90,"type":"multi","turns":[{"question":"入职满一年有几天年假？","expect_source":"员工手册.md","must_contain":["5"]},{"question":"病假工资按什么比例发？","expect_source":"员工手册.md","must_contain":["80%"]}]}
+{"id":91,"type":"multi","turns":[{"question":"报销审批额度是怎么分级的？","expect_source":"差旅与报销制度.md","must_contain":["2000"]},{"question":"那 8000 元找谁签？","expect_source":"差旅与报销制度.md","must_contain":["部门总监"]},{"question":"12000 元呢？","expect_source":"差旅与报销制度.md","must_contain":["财务总监","分管副总"]}]}
+{"id":92,"type":"multi","turns":[{"question":"公司对登录口令有哪些要求？","expect_source":"信息安全与账号管理规范.md","must_contain":["12"]},{"question":"多久要换一次？","expect_source":"信息安全与账号管理规范.md","must_contain":["90"]},{"question":"能重复用以前的口令吗？","expect_source":"信息安全与账号管理规范.md","must_contain":["5"]}]}
+{"id":93,"type":"multi","turns":[{"question":"公司数据分成哪几级？","expect_source":"信息安全与账号管理规范.md","must_contain":["机密","绝密"]},{"question":"机密级外发要谁批？","expect_source":"信息安全与账号管理规范.md","must_contain":["信息安全部"]},{"question":"绝密级呢？","expect_source":"信息安全与账号管理规范.md","must_contain":["禁止"]}]}
+{"id":94,"type":"multi","turns":[{"question":"晋升窗口在每年的几月？","expect_source":"绩效与晋升管理办法.md","must_contain":["4月","10月"]},{"question":"需要任职满多久？","expect_source":"绩效与晋升管理办法.md","must_contain":["12个月"]},{"question":"绩效上有什么要求？","expect_source":"绩效与晋升管理办法.md","must_contain":["B+"]}]}
+{"id":95,"type":"multi","turns":[{"question":"单笔 3 万元的采购需要谁审批？","expect_source":"采购与合同审批流程.md","must_contain":["部门总监"]},{"question":"5 万以上呢？","expect_source":"采购与合同审批流程.md","must_contain":["采购委员会"]},{"question":"那 50 万以上呢？","expect_source":"采购与合同审批流程.md","must_contain":["总经理"]}]}
+{"id":96,"type":"multi","turns":[{"question":"普通岗位试用期是几个月？","expect_source":"新员工入职指引.md","must_contain":["3个月"]},{"question":"试用期工资打几折？","expect_source":"新员工入职指引.md","must_contain":["90%"]},{"question":"转正答辩低于多少分要延长？","expect_source":"新员工入职指引.md","must_contain":["70"]}]}
+{"id":97,"type":"multi","turns":[{"question":"P1 故障的响应时限是多少？","expect_source":"IT服务台服务目录.md","must_contain":["15分钟"]},{"question":"恢复以后还要交东西吗？","expect_source":"IT服务台服务目录.md","must_contain":["故障报告"]}]}
+{"id":98,"type":"multi","turns":[{"question":"导师要在入职多久内指定？","expect_source":"新员工入职指引.md","must_contain":["2周"]},{"question":"带教有奖金吗？","expect_source":"新员工入职指引.md","must_contain":["2000"]}]}
+{"id":99,"type":"multi","turns":[{"question":"出差餐补一天多少钱？","expect_source":"差旅与报销制度.md","must_contain":["100"]},{"question":"出发当天也按一整天算吗？","expect_source":"差旅与报销制度.md","must_contain":["50"]}]}
+{"id":100,"type":"multi","turns":[{"question":"耗材多少钱以内可以直接申领？","expect_source":"IT服务台服务目录.md","must_contain":["500"]},{"question":"那笔记本多久能换新？","expect_source":"IT服务台服务目录.md","must_contain":["4年"]}]}
+{"id":101,"type":"multi","turns":[{"question":"年付订单退款会扣钱吗？","expect_source":"产品说明与售后政策.md","must_contain":["30"]},{"question":"已经用过的月份怎么算钱？","expect_source":"产品说明与售后政策.md","must_contain":["标准价"]}]}
+{"id":102,"type":"multi","turns":[{"question":"年假要提前几个工作日申请？","expect_source":"员工手册.md","must_contain":["3"]},{"question":"连休超过 5 天找谁批？","expect_source":"员工手册.md","must_contain":["部门总监"]},{"question":"没休完能顺延到什么时候？","expect_source":"员工手册.md","must_contain":["3月31日"]}]}
+{"id":103,"type":"multi","turns":[{"question":"企业网盘外链有效期最长多久？","expect_source":"信息安全与账号管理规范.md","must_contain":["7天"]},{"question":"U 盘可以往里面写数据吗？","expect_source":"信息安全与账号管理规范.md","must_contain":["只读"]}]}
+{"id":104,"type":"multi","turns":[{"question":"发现账号异常应该报给谁？","expect_source":"信息安全与账号管理规范.md","must_contain":["信息安全部"]},{"question":"多久内必须上报？","expect_source":"信息安全与账号管理规范.md","must_contain":["30分钟"]}]}
+{"id":105,"type":"multi","turns":[{"question":"专业版单个会议最多支持多少人？","expect_source":"产品说明与售后政策.md","must_contain":["300"]},{"question":"那它单个文件能传多大？","expect_source":"产品说明与售后政策.md","must_contain":["2GB"]}]}
+{"id":106,"type":"multi","turns":[{"question":"员工离职后账号多久会被禁用？","expect_source":"信息安全与账号管理规范.md","must_contain":["24小时"]},{"question":"那它多久之后会被删除？","expect_source":"信息安全与账号管理规范.md","must_contain":["30天"]}]}
+{"id":107,"type":"multi","turns":[{"question":"年付订单的退款时限是多久？","expect_source":"产品说明与售后政策.md","must_contain":["30"]},{"question":"那这个钱具体怎么算？","expect_source":"产品说明与售后政策.md","must_contain":["标准价"]}]}
