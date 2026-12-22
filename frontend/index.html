@@ -68,6 +68,13 @@
   .docs { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
   .docs li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; color: var(--muted); }
   .docs li b { font-weight: 500; color: var(--ink); }
+  .docs li.open { cursor: pointer; border-radius: 6px; }
+  .docs li.open:hover { background: var(--accent-soft); }
+  .docs li.open b { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .doc-meta { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; color: var(--muted); }
+  .doc-section { margin-bottom: 16px; }
+  .doc-section h3 { margin: 0 0 6px; font-size: 13px; color: var(--ink); }
+  .doc-section p { margin: 0; white-space: pre-wrap; line-height: 1.7; }
   .hidden-note { font-size: 11.5px; color: var(--muted); margin-top: 8px; }
   main { display: flex; flex-direction: column; min-width: 0; }
   header.bar { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
@@ -175,7 +182,6 @@
       <ul class="docs" id="docList"><li>加载中…</li></ul>
       <div class="hidden-note" id="hiddenNote"></div>
     </div>
-
     <div class="block" id="adminBlock" hidden>
       <h2>管理</h2>
       <button class="btn" id="openAudit">查看审计日志</button>
@@ -215,6 +221,16 @@
       <button id="closeAudit">关闭</button>
     </div>
     <div class="overlay-body" id="auditBody"></div>
+  </div>
+</div>
+
+<div class="overlay" id="docOverlay" hidden>
+  <div class="overlay-card">
+    <div class="overlay-head">
+      <b id="docTitle">文档预览</b>
+      <button id="closeDoc">关闭</button>
+    </div>
+    <div class="overlay-body" id="docBody"></div>
   </div>
 </div>
 
@@ -349,15 +365,42 @@ async function loadDocs() {
     data.documents.forEach((doc) => {
       const li = document.createElement("li");
       const badge = doc.classification === "public" ? "gray" : doc.classification_level >= 2 ? "secret" : "";
+      li.className = "open";
+      li.dataset.doc = doc.source_file;
       li.innerHTML = `<b>${escapeHtml(doc.source_file)}</b>` +
         `<span><span class="pill ${badge}">${escapeHtml(doc.classification_label)}</span> ${doc.chunks} 块</span>`;
-      li.title = `${doc.department}｜ACL 部门 ${doc.allowed_departments.join("/") || "不限"}｜角色 ${doc.allowed_roles.join("/") || "不限"}`;
+      li.title = `点击查看全文｜${doc.department}｜ACL 部门 ${doc.allowed_departments.join("/") || "不限"}｜角色 ${doc.allowed_roles.join("/") || "不限"}`;
       list.appendChild(li);
     });
     $("hiddenNote").textContent = data.hidden > 0 ? `另有 ${data.hidden} 篇文档不在你的权限范围内（不展示名称）` : "全部文档对你可见";
   } catch (error) {
     $("docList").innerHTML = `<li>加载失败：${escapeHtml(error.message)}</li>`;
   }
+}
+
+/* ---------------- 文档预览 ---------------- */
+async function openDoc(name) {
+  const body = $("docBody");
+  $("docTitle").textContent = name;
+  body.innerHTML = "<p>加载中…</p>";
+  $("docOverlay").hidden = false;
+  try {
+    const data = await api("api/documents/" + encodeURIComponent(name));
+    $("docTitle").textContent = `${data.source_file}｜${data.classification_label}`;
+    const meta = `<div class="doc-meta"><span>部门：${escapeHtml(data.department)}</span>` +
+      `<span>密级：${escapeHtml(data.classification_label)}</span>` +
+      `<span>${data.chunk_count} 个知识块</span><span>${data.sections.length} 个章节</span></div>`;
+    const sections = data.sections.map((item) =>
+      `<div class="doc-section"><h3>${escapeHtml(item.section || "正文")}</h3><p>${render(item.content)}</p></div>`
+    ).join("");
+    body.innerHTML = meta + (sections || "<p>该文档没有可显示的内容。</p>");
+  } catch (error) {
+    body.innerHTML = `<p>打开失败：${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function closeDoc() {
+  $("docOverlay").hidden = true;
 }
 
 async function newSession() {
@@ -487,6 +530,14 @@ $("department").addEventListener("change", async () => { await newSession(); });
 $("switchUser").addEventListener("click", () => signOut("已退出，请重新选择身份"));
 $("openAudit").addEventListener("click", showAudit);
 $("closeAudit").addEventListener("click", () => { $("auditOverlay").hidden = true; });
+$("docList").addEventListener("click", (event) => {
+  const item = event.target.closest("li[data-doc]");
+  if (item) openDoc(item.dataset.doc);
+});
+$("closeDoc").addEventListener("click", closeDoc);
+$("docOverlay").addEventListener("click", (event) => {
+  if (event.target.id === "docOverlay") closeDoc();
+});
 
 (async function init() {
   await loadLoginUsers();

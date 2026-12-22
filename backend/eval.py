@@ -1,19 +1,17 @@
-"""离线评测：检索层（不需要模型）、端到端（需要模型）与权限隔离（可选模型）。
+"""离线评测：检索层、端到端与权限隔离。
 
 四种模式：
 
     python eval.py --retrieval      # 只测检索：hit@k、MRR、距离分布，无需 LLM
-    python eval.py --agent          # 测完整链路：答案命中、拒答、多轮改写增益，需要 LLM
+    python eval.py --agent          # 完整链路：答案命中、拒答、多轮改写增益，需要 LLM
     python eval.py --rbac           # 权限隔离：越权零召回 + 可见性不下降，无需 LLM
     python eval.py --rbac-llm       # 权限隔离端到端：越权提问必须礼貌拒绝，需要 LLM
 
-``--retrieval`` 会把**纯向量**与**混合检索**各跑一遍，直接给出两者的 hit@k 对照；
-``--agent`` 则额外对比：多轮追问的后续轮，用「用户原话」与「改写后的独立问题」
-分别检索，谁把正确文档捞出来——这就是"要不要做对话记忆 + 追问改写"的量化证据。
+--retrieval 把纯向量与混合检索各跑一遍，给出 hit@k 对照。--agent 额外对比多轮后续轮
+用用户原话与改写后的独立问题分别检索的结果，用来量化改写带来的增益。
 
-``--rbac`` 除了跑用例，还会做一次**逐身份 × 逐文档的越权扫描**：把每份文档自己的
-正文当作查询词（最不利的越权试探），断言该身份一份都召不回；同时为每条越权用例
-跑一次"关掉权限过滤"的对照，证明这条用例真的会泄漏——否则用例是空转的。
+--rbac 除用例之外还做逐身份 × 逐文档的越权扫描：把每份文档自己的正文当查询词，
+断言该身份一份都召不回；每条越权用例额外跑一次关掉权限过滤的对照，确认它真的会泄漏。
 
 用例文件：``eval/qa.jsonl`` 与 ``eval/qa_rbac.jsonl``，一行一条。字段：
 
@@ -72,6 +70,57 @@ def answer_matches(answer: str, must_contain: list[str]) -> tuple[bool, list[str
     text = normalize(answer)
     missing = [token for token in must_contain if normalize(token) not in text]
     return (not missing), missing
+
+
+# 事实型 token：带单位的数值（200MB、68元、5天、99.9%）与 P1/P6 这类代号。
+# 提取前先剔除「来源：… · …」，否则章节号会被当成事实，让忠实度虚高。
+_FACT_RE = re.compile(
+    r"(?:\d+(?:\.\d+)?(?:%|gb|mb|tb|元|天|日|个月|年|小时|分钟|次|人|台|万|条|个)|[a-z]\d{1,2})",
+    re.IGNORECASE,
+)
+_SOURCE_RE = re.compile(r"来源[：:]\s*([^·）)\n]+?)\s*·\s*([^）)\n]+)")
+
+
+def fact_tokens(answer: str) -> list[str]:
+    body = _SOURCE_RE.sub("", answer)
+    return _FACT_RE.findall(normalize(body))
+
+
+# 同一事实的不同写法要能对上：文档写「0.8 万元」，答案写「8000 元」。
+# 把 token 折成（单位类别, 基准值）再比较，否则忠实度会被写法差异拉低。
+_UNIT_GROUP: dict[str, tuple[str, float]] = {
+    "元": ("money", 1.0),
+    "万": ("money", 10000.0),
+    "gb": ("size", 1024.0**3),
+    "mb": ("size", 1024.0**2),
+    "tb": ("size", 1024.0**4),
+    "天": ("time", 1.0),
+    "日": ("time", 1.0),
+    "年": ("time", 365.0),
+    "个月": ("time", 30.0),
+    "小时": ("time", 1 / 24),
+    "分钟": ("time", 1 / 1440),
+    "%": ("pct", 1.0),
+}
+
+
+def _token_key(token: str) -> tuple[str, Any]:
+    match = re.match(r"^(\d+(?:\.\d+)?)(.*)$", token)
+    if not match:
+        return ("code", token.lower())
+    value = float(match.group(1))
+    unit = match.group(2)
+    group, scale = _UNIT_GROUP.get(unit, (unit, 1.0))
+    return (group, round(value * scale, 2))
+
+
+def fact_keys(text: str) -> set[tuple[str, Any]]:
+    return {_token_key(token) for token in fact_tokens(text)}
+
+
+def extract_citations(answer: str) -> list[tuple[str, str]]:
+    """答案里声明的（文档, 章节），用来检查引用是否真的指向本次召回的块。"""
+    return [(normalize(src), normalize(sec)) for src, sec in _SOURCE_RE.findall(answer)]
 
 
 def iter_turns(case: dict[str, Any]) -> list[dict[str, Any]]:
@@ -260,9 +309,14 @@ def run_agent(cases: list[dict[str, Any]], top_k: int, limit: int | None) -> dic
         rewrite_turns = 0
         context_ok = context_total = 0
         fail_recall = fail_generate = 0
+        faith_ok = faith_total = 0
+        cite_ok = cite_total = 0
+        support_ok = support_total = 0
         latencies: list[float] = []
         llm_ms: list[float] = []
         failures: list[str] = []
+        unfaithful: list[str] = []
+        weak_cite: list[str] = []
 
         for idx, case in enumerate(selected, start=1):
             session_id = uuid.uuid4().hex
@@ -319,6 +373,42 @@ def run_agent(cases: list[dict[str, Any]], top_k: int, limit: int | None) -> dic
                         else:
                             fail_recall += 1
 
+                # 忠实度：答案里每个事实型 token 是否能在召回块（或用户问题）中找到。
+                # 问题里的数字被答案复述不算编造，因此一并计入合法来源。
+                context_all = normalize("".join(item["content"] for item in result["retrieved"]))
+                context_keys = fact_keys(normalize(question) + context_all)
+                raw_tokens = fact_tokens(answer)
+                if raw_tokens:
+                    faith_total += len(raw_tokens)
+                    missing_tokens = [token for token in raw_tokens if _token_key(token) not in context_keys]
+                    faith_ok += len(raw_tokens) - len(missing_tokens)
+                    if missing_tokens:
+                        unfaithful.append(f"{tag} 答案中的 {missing_tokens} 不在召回块里")
+
+                # 引用有效性 / 支撑性：声明的章节是否在召回里，被引用块是否含期望数值
+                cites = extract_citations(answer)
+                if cites:
+                    cite_total += 1
+                    for src, sec in cites:
+                        matched = [
+                            item
+                            for item in result["retrieved"]
+                            if (src in normalize(item["source"]) or normalize(item["source"]) in src)
+                            and sec in normalize(item["section"])
+                        ]
+                        if not matched:
+                            continue
+                        cite_ok += 1
+                        # 拒答题没有可引用的块，不参与支撑性统计
+                        if turn.get("must_contain") and turn.get("answerable", True):
+                            support_total += 1
+                            block_text = normalize("".join(m["content"] for m in matched))
+                            if all(normalize(t) in block_text for t in turn["must_contain"]):
+                                support_ok += 1
+                            else:
+                                weak_cite.append(f"{tag} 引用的章节不含期望数值")
+                        break
+
                 print(
                     f"[{idx}/{len(selected)}] {tag} {'PASS' if ok else 'FAIL'} {result['latency_ms']:.0f}ms "
                     f"改写={'是' if result['rewritten'] else '否'} → {result['standalone_question'][:36]}"
@@ -339,6 +429,14 @@ def run_agent(cases: list[dict[str, Any]], top_k: int, limit: int | None) -> dic
             "context_rate": (context_ok / context_total) if context_total else None,
             "fail_recall": fail_recall,
             "fail_generate": fail_generate,
+            "faithfulness": (faith_ok / faith_total) if faith_total else None,
+            "faith_tokens": [faith_ok, faith_total],
+            "citation_valid_rate": (cite_ok / cite_total) if cite_total else None,
+            "citation_counts": [cite_ok, cite_total],
+            "citation_support_rate": (support_ok / support_total) if support_total else None,
+            "support_counts": [support_ok, support_total],
+            "unfaithful": unfaithful[:10],
+            "weak_cite": weak_cite[:10],
             "p50_ms": statistics.median(latencies) if latencies else 0.0,
             "p95_ms": (statistics.quantiles(latencies, n=20)[-1] if len(latencies) > 20 else max(latencies or [0])),
             "llm_p50_ms": statistics.median(llm_ms) if llm_ms else 0.0,
@@ -366,6 +464,20 @@ def run_agent(cases: list[dict[str, Any]], top_k: int, limit: int | None) -> dic
             print(f"上下文覆盖率（期望数值是否出现在召回块里）：{context_ok}/{context_total}（{report['context_rate']:.2%}）")
         if fail_recall or fail_generate:
             print(f"失败分诊：检索未召回 {fail_recall} 条 / 召回但未答对 {fail_generate} 条")
+        if report["faithfulness"] is not None:
+            print(f"答案忠实度（事实型 token 能否在召回块中找到）：{faith_ok}/{faith_total}（{report['faithfulness']:.2%}）")
+        if report["citation_valid_rate"] is not None:
+            print(f"引用有效性（声明的章节是否在本次召回里）：{cite_ok}/{cite_total}（{report['citation_valid_rate']:.2%}）")
+        if report["citation_support_rate"] is not None:
+            print(f"引用支撑性（被引用块是否含期望数值）：{support_ok}/{support_total}（{report['citation_support_rate']:.2%}）")
+        if unfaithful:
+            print(f"\n不在召回块中的事实（{len(unfaithful)} 轮）：")
+            for item in unfaithful[:10]:
+                print("  -", item)
+        if weak_cite:
+            print(f"\n引用未覆盖期望数值（{len(weak_cite)} 轮）：")
+            for item in weak_cite[:10]:
+                print("  -", item)
         print(f"端到端延迟：p50 {report['p50_ms']:.0f}ms / p95 {report['p95_ms']:.0f}ms；模型调用 p50 {report['llm_p50_ms']:.0f}ms")
         if failures:
             print(f"\n失败 {len(failures)} 条：")

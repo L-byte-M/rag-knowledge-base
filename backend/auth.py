@@ -1,14 +1,14 @@
 """认证：演示账号表 + PBKDF2 口令校验 + HMAC 签名令牌。
 
-为什么不用 JWT 库：本项目只需要"签发 / 校验 / 过期"三个动作，用 hmac + base64url
-二十行就能写完，还少一个依赖；签名内容与 JWT 的 payload 等价（sub / exp / jti）。
+令牌没有引入 JWT 库。这里只需要签发、校验、过期三个动作，hmac + base64url 二十行
+能写完，签名内容与 JWT payload 等价（sub / exp / jti）。
 
-三个安全细节：
-1. 仓库里不存明文口令，只存 PBKDF2-SHA256（12 万轮）结果与盐；演示口令写在 README 里，
-   仅供本地体验，真实部署应接企业 SSO / LDAP。
-2. 令牌是**自校验**的：服务端只验签名与过期时间，无需查会话表；代价是无法主动吊销，
-   所以 TTL 默认 8 小时（AUTH_TOKEN_TTL_MINUTES 可调）。
-3. 签名密钥从不入库：取 AUTH_SECRET，未配置时退化为进程内随机密钥（重启即全端下线）。
+仓库里不存明文口令，只存 PBKDF2-SHA256（12 万轮）结果与盐；演示口令写在 README 里，
+仅供本地体验，真实部署应接企业 SSO / LDAP。
+
+令牌是自校验的，服务端只验签名与过期时间，不查会话表。代价是无法主动吊销，所以
+TTL 默认 8 小时（AUTH_TOKEN_TTL_MINUTES 可调）。密钥取自 AUTH_SECRET，未配置时
+退化为进程内随机密钥，重启即全端下线。
 """
 
 from __future__ import annotations

@@ -1,12 +1,12 @@
 """集中配置：全部来自环境变量，附安全默认值。
 
-设计原则：任何一项都可以通过环境变量覆盖，不写死在代码里；
-密钥只从环境变量 / 本地 .env 读取，仓库中只提交 .env.example。
+任何一项都能用环境变量覆盖；密钥只从环境变量或本地 .env 读取，仓库只提交 .env.example。
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -14,8 +14,21 @@ from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
 
+# 首次运行自动按模板生成 .env：省掉"忘了复制模板导致全是默认值"这一步
+_ENV_FILE = BASE_DIR / ".env"
+if not _ENV_FILE.exists() and (BASE_DIR / ".env.example").exists():
+    shutil.copyfile(BASE_DIR / ".env.example", _ENV_FILE)
+
 # 只加载本目录的 .env，避免误读上层目录的配置
-load_dotenv(BASE_DIR / ".env")
+load_dotenv(_ENV_FILE)
+
+# HuggingFace 网络兜底：本地已有模型缓存时默认离线，避免启动时探测子目录白等约 30 秒。
+# 首次运行没有缓存会正常下载；需要强制走镜像就在 .env 里配 HF_ENDPOINT 与 HF_HUB_OFFLINE=0。
+_HF_CACHE_DIR = Path.home() / ".cache" / "huggingface" / "hub"
+_HF_MODEL_NAME = os.getenv("EMBEDDING_MODEL", "BAAI/bge-small-zh-v1.5")
+if (_HF_CACHE_DIR / ("models--" + _HF_MODEL_NAME.replace("/", "--"))).exists():
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 
 def _env_str(name: str, default: str = "") -> str:
@@ -63,9 +76,8 @@ class Settings:
     # ---- 切分与检索 ----
     chunk_size: int = 700
     chunk_overlap: int = 100
-    # 召回块数：语料从 8 篇扩到 12 篇后，新增的金额类文档把定价表挤出了 top-4
-    # （答案命中 137/139），实测 top_k=5 时混合检索 hit@5 回到 103/103，故默认 5
-    top_k: int = 5
+    # 召回块数：6 是满足最差用例的最小值（#52 的定价块排在第 6 位），再加答案不再变化
+    top_k: int = 6
     # 距离阈值兜底：默认 2.0 相当于关闭。评测证明这套语料上它没有区分力——
     # 不可答问题的最近距离（0.883）比可答问题（1.26）还小，设成 1.2 会误拒正常问题。
     # 需要"完全不调模型"的严格模式时再手动调低，并接受误拒。
@@ -75,9 +87,8 @@ class Settings:
     rrf_k: int = 60
     # 候选池倍率：向量与 BM25 各取 k×factor 再融合，实测 3 会漏掉部分表格块，5 更稳
     candidate_factor: int = 5
-    # 越权判定余量：当"无权查看的块"比"可见的块"明显更相关时才判定为权限拦截，
-    # 0.15 来自实测——真越权的距离差为 0.19 / 0.26 / 0.49 / 0.58，正常提问只有 0.02 以内甚至为负，
-    # 也就是说合法问题差一层皮，越权问题差一大截，这个余量能干净切开
+    # 越权判定余量：无权块比可见块明显更相关时，才判为权限拦截。
+    # 0.15 来自实测：真越权的距离差在 0.19~0.58，正常提问在 0.02 以内甚至为负。
     permission_margin: float = 0.15
 
     # ---- 会话记忆 ----
@@ -105,7 +116,7 @@ class Settings:
             embedding_device=_env_str("EMBEDDING_DEVICE", "cpu"),
             chunk_size=_env_int("CHUNK_SIZE", 700),
             chunk_overlap=_env_int("CHUNK_OVERLAP", 100),
-            top_k=_env_int("TOP_K", 5),
+            top_k=_env_int("TOP_K", 6),
             max_distance=_env_float("MAX_DISTANCE", 2.0),
             retrieval_mode=_env_str("RETRIEVAL_MODE", "hybrid"),
             rrf_k=_env_int("RRF_K", 60),

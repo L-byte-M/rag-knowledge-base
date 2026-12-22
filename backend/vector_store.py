@@ -1,7 +1,7 @@
-"""向量库封装：Chroma 持久化 + 增量写入 + 按文件删除 + 部门过滤。
+"""向量库封装：Chroma 持久化、增量写入、按文件删除、source / 部门过滤。
 
-封装成类而不是散落函数的原因：评测脚本需要"临时目录建库、跑完即弃"，
-服务端需要"固定目录、增量追加"，两者差异只在这一层，上层检索逻辑不用改。
+做成类是因为评测脚本要临时建库、跑完即弃，服务端要固定目录、增量追加，两者只有
+这一层不同，上层检索逻辑不用改。
 """
 
 from __future__ import annotations
@@ -86,6 +86,15 @@ class VectorStore:
         texts = data.get("documents") or []
         metas = data.get("metadatas") or []
         return [Document(page_content=text, metadata=meta or {}) for text, meta in zip(texts, metas)]
+
+    def document_chunks(self, source_file: str) -> list[Document]:
+        """取单份文档的全部块，按 chunk_id 升序，供前端预览原文。"""
+        data = self._db.get(where={"source_file": source_file}, include=["documents", "metadatas"])
+        items = [
+            Document(page_content=text, metadata=meta or {})
+            for text, meta in zip(data.get("documents") or [], data.get("metadatas") or [])
+        ]
+        return sorted(items, key=lambda doc: int(doc.metadata.get("chunk_id", 0)))
 
     def list_sources(self) -> list[dict[str, object]]:
         """列出已索引文件及其块数、密级与可读范围，供前端展示知识库状态。"""

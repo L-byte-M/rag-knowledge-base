@@ -1,9 +1,8 @@
 """本地向量化：BGE 中文小模型 + 查询侧指令前缀。
 
-为什么不用云端 embedding：
-1. 知识库文档里有内部制度，量化 demo 也要避免数据出内网；
-2. bge-small-zh-v1.5 只有约 95MB，CPU 单条编码 10ms 量级，够用；
-3. 检索侧与索引侧共用同一个模型实例，避免"两边模型不一致导致向量空间错位"。
+不用云端 embedding：知识库里有内部制度，demo 也尽量避免数据出内网；
+bge-small-zh-v1.5 约 95MB，CPU 单条编码 10ms 量级；检索侧与索引侧共用同一个模型
+实例，避免两边模型不一致导致向量空间错位。
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from langchain_core.embeddings import Embeddings
 class BGEEmbeddings(Embeddings):
     """包装 sentence-transformers，实现 LangChain 的 Embeddings 协议。
 
-    与直接用 HuggingFaceEmbeddings 的区别：BGE 官方要求**只给查询**加指令前缀
+    与直接用 HuggingFaceEmbeddings 的区别：BGE 官方要求只给查询加指令前缀
     （"为这个句子生成表示以用于检索相关文章："），文档侧不加。LangChain 的
     封装做不到查询/文档区分，因此这里自己实现。
     """

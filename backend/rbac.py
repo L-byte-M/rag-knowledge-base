@@ -1,15 +1,15 @@
 """权限模型：双层密级 + 文档级 ACL + 服务端预过滤。
 
-为什么"在检索之后过滤"是错的：向量召回与 BM25 召回会先把越权文档放进候选池，
-一旦它出现在上下文里，模型就可能把它复述出来——越权内容已经泄露给模型和用户了。
-所以本模块的产物是**可见文档白名单**，在向量库和 BM25 两侧同时下推，越权文档
-根本不会进入候选池，更不会进入 prompt。
+检索之后再过滤挡不住泄漏：越权文档此时已经进了候选池和上下文，模型可能复述出来。
+所以本模块的产物是可见文档白名单，在向量库和 BM25 两侧同时下推，越权文档不进入
+候选池，也不进入 prompt。
 
-三层判定（缺一不可）：
-1. 密级：用户 clearance >= 文档 classification。public < internal < confidential < secret。
-   这是"最小访问原则"里的硬门槛——部门对得上、角色也对得上，密级不够照样读不到。
-2. ACL：文档可限定部门 / 角色 / 群组，三者任一匹配即放行；三个都留空表示"受密级约束的全员可读"。
-3. 兜底：系统身份（评测 / 运维）跳过过滤，其余任何调用方都必须带着用户走 1、2 两步。
+判定分三步：
+1. 密级：用户 clearance >= 文档 classification，public < internal < confidential < secret。
+   这是硬门槛，部门、角色都对得上，密级不够照样读不到。
+2. ACL：文档可限定部门 / 角色 / 群组，三者任一匹配即放行。三个都留空时，internal 及以下
+   按受密级约束的全员可读处理，confidential 及以上视为未配置（零召回，见 validate_acl）。
+3. 兜底：系统身份（评测 / 运维）跳过过滤，其余调用方都必须带用户走前两步。
 """
 
 from __future__ import annotations
@@ -28,6 +28,10 @@ CLEARANCE_LABEL: dict[str, str] = {
     "confidential": "机密",
     "secret": "绝密",
 }
+
+# 从这个密级起，文档必须显式声明可读范围（ACL 全空不再视为"全员可读"）。
+# 原因是默认开放的方向最危险：confidential 文档忘了配 ACL，同级部门就会全员可见。
+REQUIRE_ACL_LEVEL: int = CLEARANCE_ORDER.index("confidential")
 
 # 前置元数据里多个取值用逗号 / 顿号 / 竖线分隔，统一拆开
 _LIST_SPLIT_RE = re.compile(r"[,，、|;；\s]+")
@@ -107,7 +111,7 @@ class DocPolicy:
 
     @property
     def acl_open(self) -> bool:
-        """三个 ACL 维度都留空 = 只受密级约束。"""
+        """三个 ACL 维度都留空；是否放行由 check_read 按密级决定（高密级视为未配置）。"""
         return not (self.allowed_departments or self.allowed_roles or self.allowed_groups)
 
     def describe(self) -> dict[str, Any]:
@@ -136,13 +140,14 @@ SUPERUSER = User(
 
 
 def check_read(user: User, policy: DocPolicy) -> str | None:
-    """返回 None 表示可读；否则返回被拒原因（clearance / acl），用于审计与解释。"""
+    """返回 None 表示可读；否则返回被拒原因（clearance / acl / unconfigured），用于审计与解释。"""
     if user.is_superuser:
         return None
     if policy.level > user.level:
         return "clearance"
     if policy.acl_open:
-        return None
+        # 高密级但没写 ACL：按 fail-closed 处理，宁可零召回也不默认全员可读
+        return "unconfigured" if policy.level >= REQUIRE_ACL_LEVEL else None
     if user.department in policy.allowed_departments:
         return None
     if set(policy.allowed_roles) & set(user.roles):
@@ -154,6 +159,29 @@ def check_read(user: User, policy: DocPolicy) -> str | None:
 
 def can_read(user: User, policy: DocPolicy) -> bool:
     return check_read(user, policy) is None
+
+
+def validate_acl(meta: dict[str, Any]) -> str | None:
+    """上传前校验：高密级文档必须显式声明可读范围，否则拒绝入库。
+
+    返回 None 表示通过，否则返回可直接展示给用户的错误说明。
+    存量文档不阻断索引（避免一份坏文档拖垮整个知识库），由 check_read 按 fail-closed
+    判定为零召回，并在启动日志与 /api/health 里告警。
+    """
+    classification = str(meta.get("classification", "internal"))
+    if clearance_level(classification) < REQUIRE_ACL_LEVEL:
+        return None
+    if (
+        split_list(meta.get("allowed_departments"))
+        or split_list(meta.get("allowed_roles"))
+        or split_list(meta.get("allowed_groups"))
+    ):
+        return None
+    return (
+        f"文档密级为 {classification}（{clearance_label(classification)}），"
+        "但未声明 allowed_departments / allowed_roles / allowed_groups。"
+        "高密级文档必须显式指定可读范围，否则等于对同级所有部门开放。"
+    )
 
 
 class ACLRegistry:
@@ -198,6 +226,10 @@ class ACLRegistry:
     def policy(self, source_file: str) -> DocPolicy | None:
         return self._policies.get(source_file)
 
+    def policy_for(self, source_file: str) -> DocPolicy | None:
+        """按文件名取策略；不存在返回 None（调用方统一按"无权访问"处理）。"""
+        return self._policies.get(source_file)
+
     def allowed_sources(self, user: User) -> set[str] | None:
         """可见文档白名单；``None`` 表示不过滤（仅系统身份）。"""
         if user.is_superuser:
@@ -220,4 +252,17 @@ class ACLRegistry:
         by_level: dict[str, int] = {}
         for policy in self._policies.values():
             by_level[policy.classification] = by_level.get(policy.classification, 0) + 1
-        return {"documents": len(self._policies), "by_classification": by_level}
+        return {
+            "documents": len(self._policies),
+            "by_classification": by_level,
+            # 高密级但漏配 ACL 的文档数：>0 说明有人写了机密文档却忘了指定可读范围
+            "unconfigured": len(self.unconfigured()),
+        }
+
+    def unconfigured(self) -> list[str]:
+        """高密级但没声明任何可读范围的文档（启动告警与排查用）。"""
+        return [
+            source
+            for source, policy in self._policies.items()
+            if policy.acl_open and policy.level >= REQUIRE_ACL_LEVEL
+        ]

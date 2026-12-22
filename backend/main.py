@@ -1,22 +1,26 @@
 """FastAPI 入口：登录鉴权、知识库索引、多会话问答、审计、健康检查、静态前端。
 
-接口一览（★ = 需要登录，括号内为角色要求）：
+除 /api/health、/api/auth/login、/api/auth/users 外，端点都需要 Bearer 令牌，括号里标的是
+角色要求：
+
     POST /api/auth/login               登录，换取 Bearer 令牌
     GET  /api/auth/users               演示身份清单（登录页下拉框）
-    GET  /api/me                   ★   当前身份、可见文档数、可执行的操作
-    POST /api/session              ★   新建会话，返回 session_id
-    POST /api/session/{id}/reset   ★   清空该会话的短期记忆（按用户隔离）
-    POST /api/ask                  ★   提问（携带 session_id 即启用多轮）
-    POST /api/upload               ★ (editor / it_admin) 上传文档并增量索引
-    POST /api/reindex              ★ (it_admin) 重建索引
-    GET  /api/documents            ★   仅返回当前身份有权访问的文档
-    GET  /api/audit                ★ (it_admin) 最近审计记录与总览
+    GET  /api/me                       当前身份、可见文档数、可执行操作
+    POST /api/session                  新建会话，返回 session_id
+    POST /api/session/{id}/reset       清空该会话的短期记忆（按用户隔离）
+    POST /api/ask                      提问（携带 session_id 即启用多轮）
+    POST /api/upload                   上传文档并增量索引（editor / it_admin）
+    POST /api/reindex                  重建索引（it_admin）
+    GET  /api/documents                仅返回当前身份有权访问的文档
+    GET  /api/audit                    最近审计记录与总览（it_admin）
     GET  /api/health                   配置、索引、会话状态（不含文档名）
 """
 
 from __future__ import annotations
 
 import logging
+import os
+import re
 import shutil
 import tempfile
 import uuid
@@ -43,6 +47,9 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(mess
 logger = logging.getLogger("rag")
 
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
+
+# 切块时写在正文前的【文档名｜章节】前缀，预览时去掉（格式见 document_processor）
+_CHUNK_PREFIX_RE = re.compile(r"^【[^】]*】\s*")
 
 # 路由先挂在 router 上，等 lifespan / app 定义完再 include（避免"先注册后建 app"）
 router = APIRouter()
@@ -101,10 +108,12 @@ def _acl() -> rbac.ACLRegistry:
 
 
 def _refresh_retriever() -> None:
-    """上传 / 重建索引后同步混合检索的 BM25 与权限策略表（向量库由 VectorStore 自更新）。"""
+    """上传 / 重建索引后同步 BM25、权限策略表与 health 里的统计（向量库由 VectorStore 自更新）。"""
     assistant = getattr(app.state, "assistant", None)
     if assistant is not None:
         assistant.reload_knowledge()
+    if hasattr(app.state, "acl_stats"):
+        app.state.acl_stats = rbac.ACLRegistry.from_chunks(app.state.store.all_documents()).stats()
 
 
 def _audit() -> AuditLog:
@@ -178,6 +187,40 @@ async def documents(user: rbac.User = Depends(auth.get_current_user)) -> dict[st
     return {"documents": visible, "hidden": len(acl.denied_documents(user))}
 
 
+@router.get("/api/documents/{filename}")
+async def document_detail(filename: str, user: rbac.User = Depends(auth.get_current_user)) -> dict[str, Any]:
+    """返回单份文档的正文：按知识块顺序拼接，去掉块首的【文档｜章节】前缀。
+
+    无权访问与文件不存在都返回 404，避免用状态码确认某份文档是否存在。
+    查看动作写审计（action=view_document），只记文档名与块数。
+    """
+    acl = _acl()
+    policy = acl.policy_for(filename)
+    if policy is None or rbac.check_read(user, policy) is not None:
+        raise HTTPException(status_code=404, detail="文档不存在或无权访问")
+
+    chunks = app.state.store.document_chunks(filename)
+    sections: list[dict[str, str]] = []
+    for chunk in chunks:
+        section = str(chunk.metadata.get("section") or "")
+        text = _CHUNK_PREFIX_RE.sub("", chunk.page_content).strip()
+        if sections and sections[-1]["section"] == section:
+            sections[-1]["content"] += "\n\n" + text
+        else:
+            sections.append({"section": section, "content": text})
+
+    _audit().record(
+        action="view_document",
+        user=user.describe(),
+        extra={"document": filename, "chunks": len(chunks), "sections": len(sections)},
+    )
+    return {
+        **policy.describe(),
+        "chunk_count": len(chunks),
+        "sections": sections,
+    }
+
+
 # ==================== 会话 ====================
 @router.post("/api/session", response_model=SessionResponse)
 async def create_session(user: rbac.User = Depends(auth.get_current_user)) -> SessionResponse:
@@ -233,6 +276,11 @@ async def upload(
     if suffix not in SUPPORTED_SUFFIXES:
         raise HTTPException(status_code=400, detail=f"不支持的文件类型 {suffix}，支持 {sorted(SUPPORTED_SUFFIXES)}")
 
+    # 只取 basename：避免 source_file 带路径，也防止写到 docs 目录之外
+    safe_name = Path(file.filename or f"upload{suffix}").name
+    if not safe_name:
+        raise HTTPException(status_code=400, detail="文件名为空")
+
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
         shutil.copyfileobj(file.file, tmp)
         tmp_path = Path(tmp.name)
@@ -243,24 +291,37 @@ async def upload(
             chunk_size=app.state.settings.chunk_size,
             chunk_overlap=app.state.settings.chunk_overlap,
         )
+
+        # 临时文件的 stem 是随机串，这里统一改写为原始文件名与部门（密级取文件自带的前置元数据）
+        for chunk in chunks_pdf:
+            chunk.metadata["source_file"] = safe_name
+            chunk.metadata["department"] = department or chunk.metadata.get("department", "通用")
+
+        if not chunks_pdf:
+            raise HTTPException(status_code=400, detail="文件里没有解析出可用内容")
+
+        # 入口处 fail-closed：高密级文档没写可读范围就拒绝入库，问题在源头暴露
+        acl_error = rbac.validate_acl(chunks_pdf[0].metadata)
+        if acl_error:
+            raise HTTPException(status_code=400, detail=acl_error)
+
+        # 原文落盘：/api/reindex 是从 data/docs 重建索引的，不落盘会让上传的文档在重建后消失
+        docs_dir: Path = app.state.settings.docs_dir
+        docs_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tmp_path, docs_dir / safe_name)
     finally:
         tmp_path.unlink(missing_ok=True)
 
-    # 临时文件的 stem 是随机串，这里统一改写为原始文件名与部门（密级取文件自带的前置元数据）
-    for chunk in chunks_pdf:
-        chunk.metadata["source_file"] = file.filename
-        chunk.metadata["department"] = department or chunk.metadata.get("department", "通用")
-
     store: VectorStore = app.state.store
-    store.delete_source(file.filename or "")
+    store.delete_source(safe_name)
     added = store.add_documents(chunks_pdf)
     _refresh_retriever()
     _audit().record(
         action="upload",
         user=user.describe(),
-        extra={"filename": file.filename, "chunks": added},
+        extra={"filename": safe_name, "chunks": added},
     )
-    return {"filename": file.filename, "chunks": added, "indexed_chunks": store.count}
+    return {"filename": safe_name, "chunks": added, "indexed_chunks": store.count}
 
 
 @router.post("/api/reindex")
@@ -271,8 +332,6 @@ async def reindex(user: rbac.User = Depends(auth.require_roles("it_admin"))) -> 
     store.clear()
     store.add_documents(chunks)
     _refresh_retriever()
-    if hasattr(app.state, "acl_stats"):
-        app.state.acl_stats = rbac.ACLRegistry.from_chunks(chunks).stats()
     _audit().record(
         action="reindex",
         user=user.describe(),
@@ -319,8 +378,12 @@ async def lifespan(application: FastAPI):
         chunks = load_all_documents(settings.docs_dir, settings.chunk_size, settings.chunk_overlap)
         store.add_documents(chunks)
     logger.info("索引就绪：%d 个知识块", store.count)
-    application.state.acl_stats = rbac.ACLRegistry.from_chunks(store.all_documents()).stats()
+    acl = rbac.ACLRegistry.from_chunks(store.all_documents())
+    application.state.acl_stats = acl.stats()
     logger.info("权限策略表：%s", application.state.acl_stats)
+    unconfigured = acl.unconfigured()
+    if unconfigured:
+        logger.error("以下高密级文档未声明可读范围，将对所有身份零召回：%s", unconfigured)
 
     application.state.assistant = None
     if settings.llm_api_key:
@@ -346,3 +409,38 @@ app.include_router(router)
 
 if FRONTEND_DIR.exists():
     app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+
+
+if __name__ == "__main__":
+    # 唯一启动入口：python main.py（等价于 uvicorn main:app，跨平台无需批处理脚本）
+    import socket
+    import sys
+
+    try:
+        import uvicorn
+    except ModuleNotFoundError:
+        raise SystemExit(
+            "缺少依赖 uvicorn，请先安装：\n"
+            f"    {sys.executable} -m pip install -r requirements.txt"
+        )
+
+    port = int(os.getenv("PORT", "8000"))
+    # 端口预检：否则要先花几十秒加载模型，最后才报"端口被占用"（实测踩过）
+    with socket.socket() as probe:
+        if probe.connect_ex(("127.0.0.1", port)) == 0:
+            raise SystemExit(
+                f"端口 {port} 已被占用，可能已有一个服务在运行。\n"
+                f"    换个端口：PORT={port + 1} python main.py\n"
+                f"    或先关闭占用该端口的进程（Windows: netstat -ano | findstr :{port}）"
+            )
+    print("=" * 62)
+    print(" 星澜科技知识库问答（RAG + 权限演示）")
+    print(f" 地址：http://127.0.0.1:{port}/")
+    print(" 演示账号：zhaoliu / zl@2026  外包访客，仅 1 篇可见")
+    print("           lisi    / ls@2026  HR，可见 9 篇")
+    print("           sunqi   / sq@2026  IT 管理员，可见审计日志")
+    if not os.getenv("LLM_API_KEY"):
+        print(" 未配置 LLM_API_KEY：问答返回 503，登录/权限/检索评测仍可用")
+    print(" 按 Ctrl+C 停止")
+    print("=" * 62)
+    uvicorn.run("main:app", host="127.0.0.1", port=port, log_level="info")
